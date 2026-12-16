@@ -32,6 +32,13 @@ frontend/coverage/
 reports/
 backend/reports/
 
+# Private keys & credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
 # OS & Editor
 .DS_Store
 Thumbs.db
