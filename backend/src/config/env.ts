@@ -69,7 +69,7 @@ export const env: EnvConfig = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "1d",
   bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS) || 10,
   groqApiKey: (process.env.GROQ_API_KEY || "").trim(),
-  groqModel: (process.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim(),
+  groqModel: (process.env.GROQ_MODEL || "openai/gpt-oss-120b").trim(),
   aiFallbackMode: process.env.AI_FALLBACK_MODE !== "false",
   aiRequestTimeoutMs: Number(process.env.AI_REQUEST_TIMEOUT_MS) || 15000,
   platformCharLimits: {

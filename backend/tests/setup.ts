@@ -12,6 +12,12 @@ beforeAll(async () => {
   await connectDatabase(env.mongoUriTest);
 });
 
+beforeEach(() => {
+  env.groqApiKey = "";
+  env.linkedinClientId = "";
+  env.linkedinClientSecret = "";
+});
+
 afterEach(async () => {
   if (mongoose.connection.readyState === 1) {
     const collections = mongoose.connection.collections;

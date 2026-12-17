@@ -37,7 +37,7 @@ Modern marketing teams rely on fragmented tools to maintain brand guidelines, dr
 - **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, React Router, Axios, Recharts, Lucide React
 - **Backend**: Node.js, Express.js, TypeScript, Zod, Mongoose ODM, `node-cron`, Helmet, CORS
 - **Database**: MongoDB / MongoDB Atlas
-- **AI**: Groq API (`llama-3.3-70b-versatile`) + Deterministic Fallback Provider
+- **AI**: Groq API (`openai/gpt-oss-120b`) + Deterministic Fallback Provider
 - **External APIs**: LinkedIn OAuth 2.0 & REST Posts API, WordPress REST API v2
 - **Testing & Deployment**: Jest, ts-jest, Supertest, Docker, Nginx, Vercel (frontend), Render (backend)
 
