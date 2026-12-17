@@ -26,19 +26,9 @@ def resolveDockerDir() {
         return sh(script: "dirname \"${dockerBin}\"", returnStdout: true).trim()
     }
 
-    def psScript = '''
-$ErrorActionPreference = 'SilentlyContinue'
-$candidates = @(
-    $(if ($env:DOCKER_BIN_DIR) { Join-Path $env:DOCKER_BIN_DIR 'docker.exe' }),
-    (Get-Command docker.exe | Select-Object -ExpandProperty Source),
-    "${env:ProgramFiles}\\Docker\\Docker\\resources\\bin\\docker.exe",
-    'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe'
-)
-$userInstalls = Get-Item -Path 'C:\\Users\\*\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe','C:\\Users\\*\\AppData\\Local\\Docker\\resources\\bin\\docker.exe' | Select-Object -ExpandProperty FullName
-$resolved = ($candidates + $userInstalls) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-if ($resolved) { Split-Path -Parent $resolved }
-'''
-    return powershell(script: psScript, returnStdout: true).trim()
+    def winCmd = '''@powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$dirs = @(); if ($env:DOCKER_BIN_DIR) { $dirs += $env:DOCKER_BIN_DIR }; $dirs += ([Environment]::GetEnvironmentVariable('Path','Machine') -split ';'); $dirs += ($env:PATH -split ';'); $dirs += @('C:\\Program Files\\Docker\\Docker\\resources\\bin'); if (Test-Path 'C:\\Users') { foreach ($u in [System.IO.Directory]::GetDirectories('C:\\Users')) { $dirs += (Join-Path $u 'AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'); $dirs += (Join-Path $u 'AppData\\Local\\Docker\\resources\\bin') } }; foreach ($d in $dirs) { $c = ($d -as [string]); if ($c) { $c = $c.Trim().Trim([char]34); if ($c -and [System.IO.File]::Exists((Join-Path $c 'docker.exe'))) { Write-Output $c; break } } }"'''
+    def lines = bat(script: winCmd, returnStdout: true).readLines().findAll { it?.trim() }
+    return lines ? lines.last().trim() : ''
 }
 
 pipeline {
