@@ -17,7 +17,7 @@ const parseAllowedOrigins = (): string[] => {
     new Set(
       combined
         .split(",")
-        .map((o) => o.trim())
+        .map((o) => o.trim().replace(/\/+$/, ""))
         .filter(Boolean)
     )
   );
