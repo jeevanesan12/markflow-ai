@@ -202,8 +202,9 @@ If you ever **disable** GitHub auto-deploy on Render/Vercel and prefer Jenkins-g
   - Verify Windows service `MongoDB` is running (`Start-Service MongoDB`) or set `markflow-mongo-uri-test` to a reachable test MongoDB instance.
 - **`npm ci` fails with lockfile mismatch:**
   - Never edit `package.json` without regenerating `package-lock.json` via `npm install`.
-- **Docker stage fails (`pipe/dockerDesktopLinuxEngine` not found):**
-  - Start **Docker Desktop** on Windows and wait until `docker info` succeeds, or re-run with `RUN_DOCKER_BUILD=false` for code/test-only verification.
+- **Docker stage fails (`'docker' is not recognized` or `pipe/dockerDesktopLinuxEngine`):**
+  - **PATH / CLI detection:** `Jenkinsfile` automatically resolves `docker.exe` from `DOCKER_BIN_DIR`, `PATH`, `Program Files\Docker\Docker\resources\bin`, and per-user installs (`C:\Users\*\AppData\Local\Programs\DockerDesktop\resources\bin`) and prepends it to `PATH` via `PATH+DOCKER`. If Docker is installed in a custom path, define `DOCKER_BIN_DIR` in **Manage Jenkins → System → Global properties → Environment variables** or add the folder to the Windows **System** `PATH`.
+  - **Daemon / `LocalSystem` pipe access:** Start **Docker Desktop** on Windows and wait until `docker info --format "{{.ServerVersion}}"` succeeds. If `docker --version` passes in Jenkins under `LocalSystem` but `docker info` fails with pipe/permission errors, either grant your service account access in Docker Desktop / `docker-users`, configure Jenkins agent to run under your interactive user account (only with explicit approval), or re-run with `RUN_DOCKER_BUILD=false`.
 - **Inspecting failed Jest results:**
   - Even when `Backend Tests` fails, `Jenkinsfile` runs `post { always { archiveArtifacts ... } }` so you can download `backend/reports/jest-report.json` directly from the failed Jenkins build page.
 - **`'node' is not recognized` on Windows Jenkins service:**

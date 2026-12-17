@@ -31,6 +31,8 @@ backend/coverage/
 frontend/coverage/
 reports/
 backend/reports/
+.jest-cache/
+backend/.jest-cache/
 
 # Private keys & credentials
 *.pem

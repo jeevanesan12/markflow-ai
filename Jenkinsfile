@@ -17,6 +17,30 @@ def sanitizeTag(String raw) {
         .toLowerCase()
 }
 
+def resolveDockerDir() {
+    if (isUnix()) {
+        def dockerBin = sh(script: 'command -v docker || true', returnStdout: true).trim()
+        if (!dockerBin) {
+            return ''
+        }
+        return sh(script: "dirname \"${dockerBin}\"", returnStdout: true).trim()
+    }
+
+    def psScript = '''
+$ErrorActionPreference = 'SilentlyContinue'
+$candidates = @(
+    $(if ($env:DOCKER_BIN_DIR) { Join-Path $env:DOCKER_BIN_DIR 'docker.exe' }),
+    (Get-Command docker.exe | Select-Object -ExpandProperty Source),
+    "${env:ProgramFiles}\\Docker\\Docker\\resources\\bin\\docker.exe",
+    'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe'
+)
+$userInstalls = Get-Item -Path 'C:\\Users\\*\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe','C:\\Users\\*\\AppData\\Local\\Docker\\resources\\bin\\docker.exe' | Select-Object -ExpandProperty FullName
+$resolved = ($candidates + $userInstalls) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+if ($resolved) { Split-Path -Parent $resolved }
+'''
+    return powershell(script: psScript, returnStdout: true).trim()
+}
+
 pipeline {
     agent any
 
@@ -225,25 +249,62 @@ pipeline {
             }
             steps {
                 script {
-                    echo "Verifying Docker daemon and building images for tag '${env.IMAGE_TAG}'..."
-                    runCrossPlatform('docker --version && docker info --format "{{.ServerVersion}}"')
+                    echo 'Checking Docker CLI availability on build agent...'
+                    def dockerDir = resolveDockerDir()
+                    if (!dockerDir) {
+                        echo '[Docker Diagnostic] Docker CLI available: NO'
+                        error(
+                            '[Docker Diagnostic] Failed due to missing Docker CLI / PATH configuration. ' +
+                            'Could not locate docker executable in PATH, Program Files, or C:\\Users\\*\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin. ' +
+                            'Add the Docker bin directory to System PATH or set DOCKER_BIN_DIR in Jenkins global environment variables (or run with RUN_DOCKER_BUILD=false).'
+                        )
+                    }
+                    echo "[Docker Diagnostic] Docker CLI available: YES (resolved directory: ${dockerDir})"
 
-                    runCrossPlatform("docker build -f backend/Dockerfile -t ${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.BACKEND_IMAGE_NAME}:${env.GIT_COMMIT_SHORT} ./backend")
-                    runCrossPlatform("docker build -f frontend/Dockerfile --build-arg \"VITE_API_BASE_URL=${params.VITE_API_BASE_URL}\" -t ${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.FRONTEND_IMAGE_NAME}:${env.GIT_COMMIT_SHORT} ./frontend")
+                    withEnv(["PATH+DOCKER=${dockerDir}"]) {
+                        try {
+                            runCrossPlatform('docker --version')
+                        } catch (err) {
+                            error(
+                                "[Docker Diagnostic] PATH/invocation failure: Docker directory '${dockerDir}' was added to PATH, " +
+                                "but running 'docker --version' failed (${err.message}). Verify executable permissions for the Jenkins service account."
+                            )
+                        }
 
-                    if (params.PUSH_DOCKER_IMAGES == true) {
-                        if (env.DOCKER_REGISTRY?.trim() && env.DOCKER_REGISTRY_CREDS_ID?.trim()) {
-                            docker.withRegistry("https://${env.DOCKER_REGISTRY.trim()}", env.DOCKER_REGISTRY_CREDS_ID.trim()) {
-                                runCrossPlatform("docker tag ${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG} ${env.DOCKER_REGISTRY.trim()}/${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG}")
-                                runCrossPlatform("docker push ${env.DOCKER_REGISTRY.trim()}/${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG}")
-                                runCrossPlatform("docker tag ${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG} ${env.DOCKER_REGISTRY.trim()}/${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG}")
-                                runCrossPlatform("docker push ${env.DOCKER_REGISTRY.trim()}/${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG}")
+                        try {
+                            def serverVersion = ''
+                            if (isUnix()) {
+                                serverVersion = sh(script: 'docker info --format "{{.ServerVersion}}"', returnStdout: true).trim()
+                            } else {
+                                serverVersion = bat(script: '@docker info --format "{{.ServerVersion}}"', returnStdout: true).trim()
+                            }
+                            echo "[Docker Diagnostic] Docker daemon reachable (ServerVersion: ${serverVersion})."
+                        } catch (err) {
+                            error(
+                                "[Docker Diagnostic] Docker daemon/permission failure: Docker CLI at '${dockerDir}' works, " +
+                                "but 'docker info --format \"{{.ServerVersion}}\"' failed (${err.message}). " +
+                                'On Windows, this indicates Docker Desktop is stopped or the Jenkins Windows service (LocalSystem) lacks permission to access the Docker Desktop named pipe (dockerDesktopLinuxEngine) / docker-users access.'
+                            )
+                        }
+
+                        echo "Building backend and frontend Docker images for tag '${env.IMAGE_TAG}'..."
+                        runCrossPlatform("docker build -f backend/Dockerfile -t ${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.BACKEND_IMAGE_NAME}:${env.GIT_COMMIT_SHORT} ./backend")
+                        runCrossPlatform("docker build -f frontend/Dockerfile --build-arg \"VITE_API_BASE_URL=${params.VITE_API_BASE_URL}\" -t ${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.FRONTEND_IMAGE_NAME}:${env.GIT_COMMIT_SHORT} ./frontend")
+
+                        if (params.PUSH_DOCKER_IMAGES == true) {
+                            if (env.DOCKER_REGISTRY?.trim() && env.DOCKER_REGISTRY_CREDS_ID?.trim()) {
+                                docker.withRegistry("https://${env.DOCKER_REGISTRY.trim()}", env.DOCKER_REGISTRY_CREDS_ID.trim()) {
+                                    runCrossPlatform("docker tag ${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG} ${env.DOCKER_REGISTRY.trim()}/${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG}")
+                                    runCrossPlatform("docker push ${env.DOCKER_REGISTRY.trim()}/${env.BACKEND_IMAGE_NAME}:${env.IMAGE_TAG}")
+                                    runCrossPlatform("docker tag ${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG} ${env.DOCKER_REGISTRY.trim()}/${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG}")
+                                    runCrossPlatform("docker push ${env.DOCKER_REGISTRY.trim()}/${env.FRONTEND_IMAGE_NAME}:${env.IMAGE_TAG}")
+                                }
+                            } else {
+                                echo 'PUSH_DOCKER_IMAGES is true, but DOCKER_REGISTRY and DOCKER_REGISTRY_CREDS_ID are not both configured. Skipping image push.'
                             }
                         } else {
-                            echo 'PUSH_DOCKER_IMAGES is true, but DOCKER_REGISTRY and DOCKER_REGISTRY_CREDS_ID are not both configured. Skipping image push.'
+                            echo 'Registry push skipped (CI validation mode: images built and tagged locally without pushing).'
                         }
-                    } else {
-                        echo 'Registry push skipped (CI validation mode: images built and tagged locally without pushing).'
                     }
                 }
             }

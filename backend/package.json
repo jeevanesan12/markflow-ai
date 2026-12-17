@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "jest --runInBand",
-    "test:ci": "jest --runInBand --ci --json --outputFile=reports/jest-report.json",
+    "test:ci": "jest --maxWorkers=1 --ci --json --outputFile=reports/jest-report.json",
     "seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {

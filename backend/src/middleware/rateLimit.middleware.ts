@@ -14,6 +14,15 @@ interface BucketEntry {
   resetAt: number;
 }
 
+const activeCleanupIntervals = new Set<ReturnType<typeof setInterval>>();
+
+export const clearRateLimitTimers = (): void => {
+  for (const timer of activeCleanupIntervals) {
+    clearInterval(timer);
+  }
+  activeCleanupIntervals.clear();
+};
+
 export const createRateLimiter = (options: RateLimitOptions) => {
   const buckets = new Map<string, BucketEntry>();
 
@@ -26,6 +35,7 @@ export const createRateLimiter = (options: RateLimitOptions) => {
     }
   }, Math.max(60_000, options.windowMs));
   cleanupInterval.unref();
+  activeCleanupIntervals.add(cleanupInterval);
 
   return (req: Request, res: Response, next: NextFunction): void => {
     if (env.nodeEnv === "test" && req.headers["x-enable-rate-limit"] !== "true") {
